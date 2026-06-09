@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>港口引航调度 - 3D模拟系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Microsoft YaHei', Arial, sans-serif;
+            overflow: hidden;
+            background: #001122;
+        }
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+        }
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        #ui-overlay > * {
+            pointer-events: auto;
+        }
+        .panel {
+            position: absolute;
+            background: rgba(0, 20, 40, 0.85);
+            border: 1px solid rgba(0, 180, 255, 0.4);
+            border-radius: 8px;
+            padding: 16px;
+            color: #e0f0ff;
+            backdrop-filter: blur(8px);
+            box-shadow: 0 4px 20px rgba(0, 100, 200, 0.3);
+        }
+        #info-panel {
+            top: 20px;
+            left: 20px;
+            width: 280px;
+        }
+        #status-panel {
+            top: 20px;
+            right: 20px;
+            width: 260px;
+        }
+        #control-panel {
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        .panel h2 {
+            font-size: 16px;
+            color: #00d4ff;
+            margin-bottom: 12px;
+            border-bottom: 1px solid rgba(0, 180, 255, 0.3);
+            padding-bottom: 8px;
+        }
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 0;
+            font-size: 13px;
+        }
+        .stat-label {
+            color: #88ccff;
+        }
+        .stat-value {
+            color: #ffffff;
+            font-weight: bold;
+            font-family: monospace;
+        }
+        .stat-value.danger {
+            color: #ff6666;
+        }
+        .stat-value.warning {
+            color: #ffcc00;
+        }
+        .stat-value.success {
+            color: #66ff66;
+        }
+        .force-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(0, 50, 100, 0.6);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 4px;
+        }
+        .force-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #00ff88, #ffcc00, #ff4444);
+            transition: width 0.1s ease;
+        }
+        button {
+            background: linear-gradient(135deg, #0066aa, #0099dd);
+            border: 1px solid #00bfff;
+            color: white;
+            padding: 10px 24px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+        button:hover {
+            background: linear-gradient(135deg, #0088cc, #00bbff);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(0, 150, 255, 0.4);
+        }
+        button:active {
+            transform: translateY(0);
+        }
+        button:disabled {
+            background: #334455;
+            border-color: #556677;
+            cursor: not-allowed;
+            opacity: 0.6;
+        }
+        .tug-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 0;
+        }
+        .tug-color {
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            border: 2px solid rgba(255,255,255,0.3);
+        }
+        #instruction {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 20, 40, 0.95);
+            border: 2px solid #00d4ff;
+            border-radius: 12px;
+            padding: 32px 48px;
+            color: #e0f0ff;
+            text-align: center;
+            max-width: 500px;
+        }
+        #instruction h1 {
+            color: #00d4ff;
+            margin-bottom: 16px;
+            font-size: 28px;
+        }
+        #instruction p {
+            margin: 8px 0;
+            line-height: 1.6;
+            color: #aaddff;
+        }
+        #score-modal {
+            display: none;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 20, 40, 0.95);
+            border: 2px solid #00d4ff;
+            border-radius: 12px;
+            padding: 32px 48px;
+            color: #e0f0ff;
+            text-align: center;
+            min-width: 360px;
+        }
+        #score-modal h1 {
+            font-size: 32px;
+            margin-bottom: 16px;
+        }
+        #score-modal h1.success {
+            color: #66ff66;
+        }
+        #score-modal h1.fail {
+            color: #ff6666;
+        }
+        #score-display {
+            font-size: 64px;
+            font-weight: bold;
+            color: #ffcc00;
+            margin: 16px 0;
+            text-shadow: 0 0 20px rgba(255, 200, 0, 0.5);
+        }
+        .score-breakdown {
+            text-align: left;
+            margin: 16px 0;
+            padding: 12px;
+            background: rgba(0, 50, 100, 0.3);
+            border-radius: 6px;
+        }
+        .score-breakdown div {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+        }
+        #legend {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            font-size: 12px;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 2px 0;
+            color: #aaddff;
+        }
+        .legend-color {
+            width: 20px;
+            height: 4px;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container"></div>
+    <div id="ui-overlay">
+        <div id="instruction">
+            <h1>🚢 港口引航调度系统</h1>
+            <p>你是一名引航员，需要指挥三艘拖轮协助大型货轮安全靠泊。</p>
+            <p><strong style="color:#00d4ff">操作方式：</strong></p>
+            <p>🖱️ <strong>拖拽</strong> 拖轮到合适位置施加推力</p>
+            <p>📷 <strong>鼠标滚轮</strong> 缩放视角</p>
+            <p>🔄 <strong>鼠标右键</strong> 旋转视角</p>
+            <p style="margin-top: 16px; color: #ffcc88;">⚠️ 大船有惯性，拖轮推力有延迟，请提前预判！</p>
+            <button onclick="startGame()" style="margin-top: 24px;">开始引航</button>
+        </div>
+
+        <div id="info-panel" class="panel hidden">
+            <h2>📊 引航数据</h2>
+            <div class="stat-row">
+                <span class="stat-label">大船速度</span>
+                <span class="stat-value" id="ship-speed">0.00 m/s</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">大船角度</span>
+                <span class="stat-value" id="ship-angle">0.0°</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">距目标距离</span>
+                <span class="stat-value" id="ship-distance">-- m</span>
+            </div>
+            <div class="stat-row">
+                <span class="stat-label">角度偏差</span>
+                <span class="stat-value" id="angle-error">0.0°</span>
+            </div>
+            <div class="stat-row" style="margin-top: 8px;">
+                <span class="stat-label">合力大小</span>
+                <span class="stat-value" id="total-force">0 kN</span>
+            </div>
+            <div class="force-bar">
+                <div class="force-bar-fill" id="force-bar-fill" style="width: 0%"></div>
+            </div>
+            <div class="stat-row" style="margin-top: 12px;">
+                <span class="stat-label">⏱️ 用时</span>
+                <span class="stat-value" id="elapsed-time">0.0s</span>
+            </div>
+        </div>
+
+        <div id="status-panel" class="panel hidden">
+            <h2>🚤 拖轮状态</h2>
+            <div id="tug-status-list"></div>
+        </div>
+
+        <div id="control-panel" class="panel hidden">
+            <button onclick="resetGame()">🔄 重新开始</button>
+            <button onclick="togglePause()" id="pause-btn">⏸️ 暂停</button>
+            <span style="color: #88ccff; font-size: 12px; margin-left: 16px;">
+                💡 提示：拖轮越靠近大船，推力越强
+            </span>
+        </div>
+
+        <div id="legend" class="panel hidden" style="padding: 10px 14px;">
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ff4444;"></div>
+                <span>拖轮推力</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #00ff88;"></div>
+                <span>缆绳拉力</span>
+            </div>
+            <div class="legend-item">
+                <div class="legend-color" style="background: #ffcc00;"></div>
+                <span>合力方向</span>
+            </div>
+        </div>
+
+        <div id="score-modal">
+            <h1 id="score-title">靠泊成功！</h1>
+            <div id="score-display">0</div>
+            <div class="score-breakdown" id="score-breakdown"></div>
+            <p id="score-comment" style="color: #aaddff; margin: 12px 0;"></p>
+            <button onclick="resetGame()" style="margin-top: 16px;">再来一次</button>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="main.js"></script>
+</body>
+</html>
